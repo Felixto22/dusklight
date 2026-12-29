@@ -56,6 +56,7 @@
 #include "dusk/interp/frame_interpolation.h"
 #include "dusk/interp/sight.h"
 #include "dusk/settings.h"
+#include "dusk/anim_layer.h"
 #include "dusk/link_hair.h"
 #include "dusk/wolf_fur.h"
 #include "res/Object/Alink.h"
@@ -6006,7 +6007,7 @@ void daAlink_c::setItemMatrix(int param_0) {
 
         mDoMtx_stack_c::XrotS(-0x8000);
 #ifdef TARGET_PC
-        if (dusk::interp::is_enabled()) {
+        if (dusk::interp::is_recording()) {
             Mtx boot_mtx;
             mDoMtx_concat(mpLinkModel->getAnmMtx(0x18), mDoMtx_stack_c::get(), boot_mtx);
             mpLinkBootModels[1]->setAnmMtx(1, boot_mtx);

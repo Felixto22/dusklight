@@ -16,6 +16,7 @@
 #include "d/d_debug_viewer.h"
 
 #if TARGET_PC
+#include "dusk/anim_layer.h"
 #include "dusk/interp/frame_interpolation.h"
 #endif
 
@@ -1111,6 +1112,7 @@ void daMidna_c::setBodyPartMatrix() {
         mpModel->calcWeightEnvelopeMtx();
 #if TARGET_PC
         // FRAME INTERP NOTE: Record weight envelopes for Midna here, as they are otherwise missed causing distortion
+        if (!dusk::anim::on_weights_changed(mpModel))
         for (u16 i = 0; i < mpModel->getModelData()->getWEvlpMtxNum(); i++) {
             dusk::interp::record_final_mtx(mpModel->getWeightAnmMtx(i));
         }

@@ -20,6 +20,7 @@
 #include "m_Do/m_Do_printf.h"
 
 #if TARGET_PC
+#include "dusk/anim_layer.h"
 #include "dusk/interp/samples.h"
 #endif
 
@@ -258,6 +259,9 @@ static int fopAc_Draw(void* i_this) {
             print_error_check_c error_check(actor, print_error_check_c::sDRAW);
             #endif
 
+#if TARGET_PC
+            const dusk::anim::ActorScope animScope(actor);
+#endif
             ret = fpcLf_DrawMethod((leafdraw_method_class DUSK_CONST*)actor->sub_method, actor);
 
             #if DEBUG
@@ -339,6 +343,9 @@ static int fopAc_Execute(void* i_this) {
             print_error_check_c error_check(actor, print_error_check_c::sEXECUTE);
             #endif
 
+#if TARGET_PC
+            const dusk::anim::ActorScope animScope(actor);
+#endif
             ret = fpcMtd_Execute((process_method_class DUSK_CONST*)actor->sub_method, actor);
 
             #if DEBUG

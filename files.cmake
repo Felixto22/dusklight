@@ -1440,6 +1440,9 @@ set(DUSK_FILES
         src/dusk/hash.hpp
         src/dusk/game_mode.cpp
         src/dusk/gamepad_color.cpp
+        src/dusk/anim_layer.cpp
+        src/dusk/anim_layer.h
+        src/dusk/anim_math.h
         src/dusk/epona_fx.cpp
         src/dusk/epona_fx.h
         src/dusk/link_hair.cpp

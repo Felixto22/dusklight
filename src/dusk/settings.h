@@ -266,6 +266,13 @@ struct UserSettings {
         ConfigVar<bool> wetSurfaces;
         ConfigVar<bool> godRays;
         ConfigVar<int> godRaysStrength;
+        ConfigVar<bool> animArcs;
+        ConfigVar<bool> animInertia;
+        ConfigVar<bool> animWeight;
+        ConfigVar<bool> animHitReact;
+        ConfigVar<bool> animIdleLife;
+        ConfigVar<bool> animFeet;
+        ConfigVar<int> animStrength;
         ConfigVar<bool> enableTextureReplacements;
         ConfigVar<FrameInterpMode> enableFrameInterpolation;
         ConfigVar<int> internalResolutionScale;

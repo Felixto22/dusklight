@@ -10,6 +10,7 @@
 #include "JSystem/JKernel/JKRHeap.h"
 
 #if TARGET_PC
+#include "dusk/anim_layer.h"
 #include "dusk/interp/frame_interpolation.h"
 #include "dusk/interp/material.h"
 #include "dusk/interp/vertex.h"
@@ -123,6 +124,9 @@ void J3DModel::prepare_presentation_view() {
 
 void J3DModel::setAnmMtx(int jointNo, Mtx m) {
     mMtxBuffer->setAnmMtx(jointNo, m);
+    if (dusk::anim::on_set_joint(this, jointNo)) {
+        return;
+    }
     dusk::interp::record_final_mtx(mMtxBuffer->getAnmMtx(jointNo));
 }
 
@@ -502,6 +506,10 @@ void J3DModel::calc() {
 
 #if TARGET_PC
     dusk::interp::vertex::capture(&mVertexBuffer, mDeformData);
+
+    if (dusk::anim::on_model_calc(this)) {
+        return;
+    }
 
     for (u16 i = 0; i < mModelData->getJointNum(); ++i) {
         dusk::interp::record_final_mtx(getAnmMtx(i));

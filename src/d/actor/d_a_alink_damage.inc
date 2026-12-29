@@ -630,6 +630,7 @@ BOOL daAlink_c::checkDamageAction() {
         fopAc_ac_c* tghit_ac = var_r29->GetTgHitAc();
         s16 tghit_ac_name;
         if (tghit_ac != NULL) {
+            IF_DUSK(dusk::anim::on_hit(this, tghit_ac->current.pos, 1.0f));
             tghit_ac_name = fopAcM_GetName(tghit_ac);
         } else {
             tghit_ac_name = fpcNm_ALINK_e;

@@ -14,6 +14,7 @@
 #include "d/d_com_inf_game.h"
 #include "f_op/f_op_actor_mng.h"
 #if TARGET_PC
+#include "dusk/anim_layer.h"
 #include "dusk/achievements.h"
 #include "dusk/settings.h"
 #include "d/actor/d_a_alink.h"
@@ -376,6 +377,14 @@ fopAc_ac_c* cc_at_check(fopAc_ac_c* i_enemy, dCcU_AtInfo* i_AtInfo) {
     f32 x_diff;
     f32 z_diff;
     if (i_AtInfo->mpActor != NULL) {
+#if TARGET_PC
+        // Arrows and thrown things push along their flight, everything else away from it.
+        dusk::anim::on_hit(i_enemy,
+                           i_AtInfo->mpActor->speed.abs() > 40.0f ?
+                               i_enemy->current.pos - i_AtInfo->mpActor->speed :
+                               i_AtInfo->mpActor->current.pos,
+                           i_AtInfo->mAttackPower > 1 ? 1.0f : 0.4f);
+#endif
         cXyz tmp = i_AtInfo->mpActor->speed;
         tmp.y = 0.0f;
         if (tmp.abs() > 100.0f) {

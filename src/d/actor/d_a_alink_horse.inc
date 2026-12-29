@@ -361,6 +361,7 @@ void daAlink_c::setHorseStirrup() {
     if (field_0x2fab & 3) {
         horse->calcWeightEnvMtx();
 #if TARGET_PC
+        if (!dusk::anim::on_weights_changed(horse->m_model))
         for (u16 i = 0; i < horse->m_model->getModelData()->getWEvlpMtxNum(); i++) {
             dusk::interp::record_final_mtx(horse->m_model->getWeightAnmMtx(i));
         }

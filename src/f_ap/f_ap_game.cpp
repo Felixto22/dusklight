@@ -22,6 +22,7 @@
 #include <cstring>
 
 #if TARGET_PC
+#include "dusk/anim_layer.h"
 #include "dusk/achievements.h"
 #include "dusk/autosave.h"
 #include "dusk/game_mode.hpp"
@@ -736,9 +737,11 @@ void fapGm_After() {
 #ifdef TARGET_PC
 static void fapGm_Before() {
     dusk::interp::begin_record();
+    dusk::anim::begin_tick();
 }
 
 static void fapGm_AfterRecord() {
+    dusk::anim::end_tick();
     dusk::interp::end_record();
     fapGm_After();
 }

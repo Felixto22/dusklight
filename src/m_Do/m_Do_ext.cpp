@@ -26,6 +26,7 @@
 #include <cstring>
 
 #if TARGET_PC
+#include "dusk/anim_layer.h"
 #include "dusk/game_clock.h"
 #include "dusk/interp/frame_interpolation.h"
 #include "dusk/interp/line.h"
@@ -1235,6 +1236,7 @@ void mDoExt_MtxCalcAnmBlendTblOld::calc() {
 }
 
 void mDoExt_MtxCalcOldFrame::initOldFrameMorf(f32 param_0, u16 frameStartJoint, u16 frameEndJoint) {
+    IF_DUSK(dusk::anim::on_transition(param_0));
     if (param_0 > 0.0f) {
         mOldFrameMorfCounter = param_0;
         field_0x8 = 1.0f / param_0;
@@ -1293,6 +1295,7 @@ void mDoExt_morf_c::setMorf(f32 i_morf) {
         mCurMorf = 0.0f;
         mMorfStep = 0.0f;
         field_0x34 = 1.0f / i_morf;
+        IF_DUSK(dusk::anim::on_transition(i_morf));
     }
 
     mPrevMorf = mCurMorf;

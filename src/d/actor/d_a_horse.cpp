@@ -19,6 +19,7 @@
 #include "JSystem/JAudio2/JAUSectionHeap.h"
 #include <cmath>
 #if TARGET_PC
+#include "dusk/anim_layer.h"
 #include "dusk/epona_fx.h"
 #endif
 #include <cstring>
@@ -3022,6 +3023,7 @@ void daHorse_c::copyReinPos() {
     for (i = rein->field_0x8[0] - 1; i >= 0; i--, pos_p++) {
         *pos_p = rein->field_0x0[0][i];
     }
+    IF_DUSK(dusk::anim::apply_horse_lean(m_reinLine.getPos(0), field_0x1204));
 }
 
 void daHorse_c::setReinPosHandSubstance(int param_0) {

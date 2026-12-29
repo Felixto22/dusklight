@@ -101,6 +101,13 @@ UserSettings g_userSettings = {
         .wetSurfaces {"game.wetSurfaces", true},
         .godRays {"game.godRays", true},
         .godRaysStrength {"game.godRaysStrength", 100},
+        .animArcs {"game.animArcs", true},
+        .animInertia {"game.animInertia", true},
+        .animWeight {"game.animWeight", true},
+        .animHitReact {"game.animHitReact", true},
+        .animIdleLife {"game.animIdleLife", true},
+        .animFeet {"game.animFeet", true},
+        .animStrength {"game.animStrength", 100},
         .enableTextureReplacements {"game.enableTextureReplacements", true},
         .enableFrameInterpolation {"game.enableFrameInterpolation", FrameInterpMode::Off},
         .internalResolutionScale {"game.internalResolutionScale", 0},
@@ -361,6 +368,13 @@ void registerSettings() {
     Register(g_userSettings.game.wetSurfaces);
     Register(g_userSettings.game.godRays);
     Register(g_userSettings.game.godRaysStrength);
+    Register(g_userSettings.game.animArcs);
+    Register(g_userSettings.game.animInertia);
+    Register(g_userSettings.game.animWeight);
+    Register(g_userSettings.game.animHitReact);
+    Register(g_userSettings.game.animIdleLife);
+    Register(g_userSettings.game.animFeet);
+    Register(g_userSettings.game.animStrength);
     Register(g_userSettings.game.enableTextureReplacements,
         [](const bool&, const bool&) { texture_replacements::reload(); });
     Register(g_userSettings.game.internalResolutionScale,

@@ -25,6 +25,15 @@ bool should_capture();
 void record_final_mtx(Mtx m, const void* key);
 void record_final_mtx(Mtx m);
 
+// Animated models: matrices recorded under the same group are drawn along a smooth curve
+// (instead of a straight line) relative to the group's root, which keeps moving in a straight
+// line like the camera does. All of a group's matrices are combined with the same weights, so
+// joints, skin and held items stay together. Also shown when frame interpolation is off, so
+// the matrix may differ from the one the game keeps at `key`.
+bool is_recording();
+void set_group_root(const void* group, const Vec& root);
+void record_final_mtx_grouped(const Mtx m, const void* key, const void* group);
+
 void forget_mtx(const void* key);
 
 bool lookup_replacement(const void* key, Mtx out);

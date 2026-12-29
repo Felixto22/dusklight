@@ -830,6 +830,46 @@ SettingsWindow::SettingsWindow(bool prelaunch) : mPrelaunch(prelaunch) {
                 .helpText = kDepthOfFieldHelpText,
             });
 
+        leftPane.add_section("Animation");
+        config_bool_select(leftPane, rightPane, getSettings().game.animArcs,
+            {
+                .key = "Smooth Motion Arcs",
+                .helpText = "Between animation frames, arms, legs and swords follow curves instead of "
+                            "straight lines. Needs Frame Interpolation turned on."
+            });
+        config_bool_select(leftPane, rightPane, getSettings().game.animInertia,
+            {
+                .key = "Animation Inertia",
+                .helpText = "Link, Epona and enemies carry their movement from one animation into the "
+                            "next instead of cutting between them."
+            });
+        config_bool_select(leftPane, rightPane, getSettings().game.animWeight,
+            {
+                .key = "Body Weight",
+                .helpText = "Link, Epona and enemies lean into turns, starts and stops."
+            });
+        config_bool_select(leftPane, rightPane, getSettings().game.animHitReact,
+            {
+                .key = "Hit Reactions",
+                .helpText = "Bodies are shoved away from where a blow comes from. Hits, damage and "
+                            "timing do not change."
+            });
+        config_bool_select(leftPane, rightPane, getSettings().game.animIdleLife,
+            {
+                .key = "Breathing & Glances",
+                .helpText = "Link and living enemies breathe, harder after running or fighting. Link looks "
+                            "around and into his turns, and some enemies follow him with their head."
+            });
+        config_bool_select(leftPane, rightPane, getSettings().game.animFeet,
+            {
+                .key = "Planted Feet",
+                .helpText = "Feet stay where they land instead of sliding and follow slopes and steps. "
+                            "For Link and some enemies that walk on two legs."
+            });
+        config_int_select(leftPane, rightPane, getSettings().game.animStrength,
+            "Animation Effects Strength",
+            "How strong the lean, hit reactions, inertia and breathing are.", 25, 200, 25, {}, {}, "%");
+
         leftPane.add_section("Rendering");
         graphics_tuner_control(*this, leftPane, rightPane,
             GraphicsTunerProps{
