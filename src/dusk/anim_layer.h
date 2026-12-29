@@ -21,6 +21,14 @@ class cXyz;
 // are attached to.
 namespace dusk::anim {
 
+// Everything on or off at once (F7), to compare with the original. Not saved.
+bool active();
+void set_active(bool on);
+
+// Kick of the drawn camera on a solid hit, `step` of the way through the current frame.
+void camera_punch(cXyz& eye, cXyz& center, f32& fovy, f32 step);
+bool combat_impact();
+
 // Around the recording of a simulated frame.
 void begin_tick();
 void end_tick();

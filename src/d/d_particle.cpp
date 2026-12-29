@@ -9,6 +9,7 @@
 
 #include "d/d_particle.h"
 #if TARGET_PC
+#include "dusk/anim_layer.h"
 #include "dusk/water_sim.h"
 #endif
 #include "d/d_jnt_col.h"
@@ -1385,6 +1386,13 @@ void dPa_control_c::setHitMark(u16 param_1, fopAc_ac_c* param_2, cXyz const* par
     csXyz const* pAngle = param_4;
     cXyz cStack_34;
     csXyz cStack_78;
+#if TARGET_PC
+    // A bigger flash where a blow lands.
+    static const cXyz impactScale(1.8f, 1.8f, 1.8f);
+    if (param_5 == NULL && dusk::anim::combat_impact()) {
+        param_5 = &impactScale;
+    }
+#endif
     if (param_2 != NULL) {
         if (fopAcM_CheckStatus(param_2, 0x40000000)) {
             return;

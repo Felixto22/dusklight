@@ -4,6 +4,7 @@
 #include "ImGuiEngine.hpp"
 
 #include "dusk/action_bindings.h"
+#include "dusk/anim_layer.h"
 #include "dusk/config.hpp"
 #include "dusk/data.hpp"
 #include "dusk/game_mode.hpp"
@@ -272,6 +273,16 @@ namespace dusk {
             getSettings().video.enableFullscreen.setValue(!getSettings().video.enableFullscreen);
             VISetWindowFullscreen(getSettings().video.enableFullscreen);
             config::save();
+        }
+
+        if (ImGui::IsKeyPressed(ImGuiKey_F7, false)) {
+            const bool on = !dusk::anim::active();
+            dusk::anim::set_active(on);
+            ui::push_toast({
+                .title = on ? "Animación moderna: ACTIVADA" : "Animación ORIGINAL",
+                .content = "Pulsa F7 para comparar",
+                .duration = std::chrono::milliseconds(1500),
+            });
         }
 
         if (getSettings().game.enableResetKeybind && ImGui::GetIO().KeyCtrl &&

@@ -1,5 +1,6 @@
 #include "dusk/interp/camera.h"
 
+#include "dusk/anim_layer.h"
 #include "dusk/game_clock.h"
 #include "dusk/interp/frame_interpolation.h"
 #include "dusk/interp/lerp.h"
@@ -204,6 +205,7 @@ bool camera_apply_presentation() {
 
     std::memcpy(&s_presentationViewBackup, view, sizeof(view_class));
     interp_view(view);
+    dusk::anim::camera_punch(view->lookat.eye, view->lookat.center, view->fovy, get_interpolation_step());
     apply_presented_view(view);
     return true;
 }

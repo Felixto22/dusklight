@@ -1,5 +1,6 @@
 #include "dusk/interp/frame_interpolation.h"
 
+#include "dusk/anim_layer.h"
 #include "dusk/anim_math.h"
 #include "dusk/game_clock.h"
 #include "dusk/interp/lerp.h"
@@ -131,7 +132,7 @@ bool relative_sample(const Recording& recording, uintptr_t key, const void* grou
 void build_curves() {
     s_curvesReady = true;
     s_curves.clear();
-    const bool arcs = dusk::getSettings().game.animArcs.getValue();
+    const bool arcs = dusk::anim::active() && dusk::getSettings().game.animArcs.getValue();
     absl::flat_hash_map<const void*, GroupMotion> motions;
     for (auto const& [key, cur] : s_currentRecording.matrix_values) {
         if (cur.group == nullptr) {

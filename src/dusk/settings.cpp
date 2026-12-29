@@ -107,7 +107,8 @@ UserSettings g_userSettings = {
         .animHitReact {"game.animHitReact", true},
         .animIdleLife {"game.animIdleLife", true},
         .animFeet {"game.animFeet", true},
-        .animStrength {"game.animStrength", 100},
+        .animCombat {"game.animCombat", true},
+        .animStrength {"game.animPower", 100},
         .enableTextureReplacements {"game.enableTextureReplacements", true},
         .enableFrameInterpolation {"game.enableFrameInterpolation", FrameInterpMode::Off},
         .internalResolutionScale {"game.internalResolutionScale", 0},
@@ -374,6 +375,7 @@ void registerSettings() {
     Register(g_userSettings.game.animHitReact);
     Register(g_userSettings.game.animIdleLife);
     Register(g_userSettings.game.animFeet);
+    Register(g_userSettings.game.animCombat);
     Register(g_userSettings.game.animStrength);
     Register(g_userSettings.game.enableTextureReplacements,
         [](const bool&, const bool&) { texture_replacements::reload(); });

@@ -45,6 +45,14 @@ inline V3 log_rot(Quat q) {
     return {q.x * k, q.y * k, q.z * k};
 }
 
+// `a` moved the fraction `t` of the way to `b`.
+inline Quat toward(const Quat& a, Quat b, float t) {
+    if (a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w < 0.0f) b = {-b.x, -b.y, -b.z, -b.w};
+    Quat q{a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t, a.w + (b.w - a.w) * t};
+    const float n = std::sqrt(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w);
+    return n > 1e-4f ? Quat{q.x / n, q.y / n, q.z / n, q.w / n} : b;
+}
+
 // Row-major 3x4, same layout as the game's Mtx.
 struct M34 {
     float m[3][4];

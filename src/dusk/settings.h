@@ -272,6 +272,7 @@ struct UserSettings {
         ConfigVar<bool> animHitReact;
         ConfigVar<bool> animIdleLife;
         ConfigVar<bool> animFeet;
+        ConfigVar<bool> animCombat;
         ConfigVar<int> animStrength;
         ConfigVar<bool> enableTextureReplacements;
         ConfigVar<FrameInterpMode> enableFrameInterpolation;

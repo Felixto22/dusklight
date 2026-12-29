@@ -13,6 +13,7 @@
 #include "d/d_com_inf_game.h"
 #include "dusk/anim_math.h"
 #include "dusk/interp/frame_interpolation.h"
+#include "dusk/logging.h"
 #include "dusk/settings.h"
 #include "f_op/f_op_actor_mng.h"
 
@@ -31,10 +32,18 @@ constexpr f32 kAngle = kPi / 32768.0f;  // game angle units to radians
 
 u32 g_tick = 1;
 fopAc_ac_c* g_actor = nullptr;
+bool g_active = true;
+
+// For the log: how far the drawn Link is from the game's, and what ran.
+struct Stats {
+    f32 head = 0.0f, foot = 0.0f, lean = 0.0f;
+    int link = 0, others = 0, hits = 0;
+} g_stats;
 
 const auto& cfg() { return dusk::getSettings().game; }
 f32 strength() { return cfg().animStrength.getValue() / 100.0f; }
 bool any_enabled() {
+    if (!g_active) return false;
     const auto& c = cfg();
     return c.animArcs.getValue() || c.animInertia.getValue() || c.animWeight.getValue() ||
            c.animHitReact.getValue() || c.animIdleLife.getValue() || c.animFeet.getValue();
@@ -116,7 +125,8 @@ bool is_character(fopAc_ac_c* a, Role role) {
 // State
 
 struct JointState {
-    Quat q;
+    Quat q, mean;  // now, and the slow average the pose swings around
+    V3 extra;      // that swing, made bigger
     V3 w;
     Carry carry;
     bool valid = false;
@@ -161,6 +171,14 @@ struct ActorState {
     f32 windowFrames = 0.0f;
     f32 weight = 1.0f;       // fades out during events
     Spring lean, flinch;     // world lean vectors (x, z), radians
+    Spring knock;            // the body pushed back, units
+    Spring lag;              // arms trailing the body, world lean vector
+    Spring squash;           // x: knees giving way under a load, units
+    f32 swing = 0.0f;        // how much of the pose's own swing to add
+    f32 lead = 0.0f;         // shoulders turning ahead of the hips
+    f32 sway = 0.0f;
+    bool grounded = true;
+    bool cutting = false;
     f32 twist = 0.0f, twistV = 0.0f;
     f32 idle = 0.0f, effort = 0.0f, breath = 0.0f;
     f32 gazeYaw = 0.0f, gazePitch = 0.0f, glanceYaw = 0.0f, glancePitch = 0.0f;
@@ -293,6 +311,9 @@ void step_actor(ActorState& s) {
         s.yaw = yaw;
         s.lean = {};
         s.flinch = {};
+        s.knock = {};
+        s.lag = {};
+        s.squash = {};
         s.window = 0;
         s.feet[0] = {};
         s.feet[1] = {};
@@ -300,6 +321,7 @@ void step_actor(ActorState& s) {
     }
     const V3 accel = vel - s.vel;
     const f32 turn = wrap(yaw - s.yaw);
+    const f32 fall = s.vel.y;
     s.pos = pos;
     s.vel = vel;
     s.yaw = yaw;
@@ -313,25 +335,55 @@ void step_actor(ActorState& s) {
     s.still = speed < 1.0f ? s.still + 1 : 0;
 
     // Lean
-    f32 kAccel = 0.0f, kTurn = 0.0f, maxAccel = 0.0f, maxTurn = 0.0f;
+    f32 kAccel = 0.0f, kTurn = 0.0f, maxAccel = 0.0f, maxTurn = 0.0f, stance = 0.0f;
+    bool grounded = true;
+    s.cutting = false;
     if (cfg().animWeight.getValue()) {
         if (s.role == Role::Link) {
             daAlink_c* link = static_cast<daAlink_c*>(a);
             if (!link->checkRide() && !link->checkModeFlg(0x78C52) && link->mLinkAcch.ChkGroundHit() &&
                 !link->checkMagneBootsOn())
             {
-                kAccel = 0.024f, kTurn = 0.040f, maxAccel = 0.13f, maxTurn = 0.17f;
+                kAccel = 0.0085f, kTurn = 0.16f, maxAccel = 0.13f, maxTurn = 0.36f;
+                // Into the run, not just carried by it.
+                if (!link->checkWolf()) stance = 0.27f * std::clamp((along - 8.0f) / 15.0f, 0.0f, 1.0f);
+                s.cutting = link->mProcID >= daAlink_c::PROC_CUT_NORMAL &&
+                            link->mProcID <= daAlink_c::PROC_CUT_LARGE_JUMP_LAND;
             }
+            grounded = link->mLinkAcch.ChkGroundHit();
         } else if (s.role == Role::Horse) {
-            kAccel = 0.010f, kTurn = 0.055f, maxAccel = 0.05f, maxTurn = 0.10f;
+            kAccel = 0.0018f, kTurn = 0.110f, maxAccel = 0.02f, maxTurn = 0.17f;
         } else if (s.role == Role::Enemy && enemy_info(fopAcM_GetName(a)) != nullptr && a->health > 0) {
-            kAccel = 0.018f, kTurn = 0.030f, maxAccel = 0.11f, maxTurn = 0.13f;
+            kAccel = 0.0070f, kTurn = 0.090f, maxAccel = 0.10f, maxTurn = 0.26f;
         }
     }
     const f32 g = strength() * s.weight;
-    const V3 target = fwd * (std::clamp(dot(accel, fwd) * kAccel, -maxAccel, maxAccel) * g) +
-                      side * (std::clamp(along * turn * kTurn, -maxTurn, maxTurn) * g);
-    s.lean.step(target, 0.12f, 0.62f);
+    const f32 gain = dot(accel, fwd);
+    const V3 target = clamp_len(fwd * (stance * g) +
+                                    side * (std::clamp(along * turn * kTurn, -maxTurn, maxTurn) * g),
+                                s.role == Role::Horse ? 0.22f : 0.48f);
+    // Starting and stopping push the body the way inertia does: the whole change of speed
+    // counts, however few frames it takes.
+    s.lean.v += fwd * (std::clamp(gain * kAccel, -maxAccel, maxAccel) * g);
+    s.lean.step(target, 0.15f, 0.70f);
+    s.lean.x = clamp_len(s.lean.x, s.role == Role::Horse ? 0.22f : 0.52f);
+
+    // Arms trail the body and swing past when it stops.
+    const V3 flat{accel.x, 0.0f, accel.z};
+    s.lag.step(kAccel > 0.0f ? clamp_len(flat * -0.045f, 0.35f) * g : V3{}, 0.18f, 0.76f);
+    s.lead = ease(s.lead, kTurn > 0.0f ? std::clamp(turn * 1.8f, -0.30f, 0.30f) * g : 0.0f, 0.3f);
+    s.swing = ease(s.swing, kAccel <= 0.0f ? 0.0f : s.cutting ? 1.0f : std::clamp(speed / 23.0f, 0.0f, 1.0f) * 0.6f, 0.25f);
+
+    // Knees give on landings and hard stops.
+    if (cfg().animWeight.getValue() && kAccel > 0.0f) {
+        if (grounded && !s.grounded && fall < -10.0f) s.squash.v.x += std::min(-fall * 0.22f, 8.0f) * g;
+        if (gain < -4.5f && along > -2.0f) s.squash.v.x += std::min(-gain * 0.22f, 2.2f) * g;
+    }
+    s.grounded = grounded;
+    s.squash.step({}, 0.17f, 0.70f);
+    s.squash.x.x = std::clamp(s.squash.x.x, -4.0f, 16.0f);
+    s.knock.step({}, 0.10f, 0.72f);
+    s.sway = wrap(s.sway + 2.0f * kPi * 0.11f / 30.0f);
 
     // Hit reaction springs back on its own.
     s.flinch.step({}, 0.12f, 0.72f);
@@ -351,17 +403,18 @@ void step_actor(ActorState& s) {
         if (s.role == Role::Link) {
             // Eyes lead the turn; standing around, short glances here and there.
             if (speed > 4.0f) {
-                wantYaw = std::clamp(turn * 1.6f, -0.30f, 0.30f);
+                wantYaw = std::clamp(turn * 3.0f, -0.50f, 0.50f);
                 s.glanceTimer = 50;
                 s.glanceYaw = s.glancePitch = 0.0f;
             } else if (s.still > 40 && static_cast<daAlink_c*>(a)->checkModeFlg(1) &&
                        static_cast<daAlink_c*>(a)->checkNoUpperAnime())
             {
                 if (--s.glanceTimer <= 0) {
-                    s.glanceTimer = 75 + int(45.0f * rnd());
-                    const bool ahead = rnd() > 0.2f;
-                    s.glanceYaw = ahead ? 0.0f : 0.38f * rnd();
-                    s.glancePitch = ahead ? 0.0f : 0.09f * rnd();
+                    s.glanceTimer = 60 + int(35.0f * rnd());
+                    const bool ahead = rnd() > 0.4f;
+                    const f32 to = rnd();
+                    s.glanceYaw = ahead ? 0.0f : (to < 0.0f ? -0.35f : 0.35f) + 0.35f * to;
+                    s.glancePitch = ahead ? 0.0f : 0.14f * rnd();
                 }
                 wantYaw = s.glanceYaw;
                 wantPitch = s.glancePitch;
@@ -443,6 +496,26 @@ void find_spine(ModelState& m, const EnemyInfo* info, f32 floor) {
     }
 }
 
+f32 swing_gain(const Pose& p, int j) {
+    if (!cfg().animWeight.getValue()) return 0.0f;
+    if (p.a.role == Role::Link) {
+        if (static_cast<daAlink_c*>(p.a.ptr)->checkWolf()) return 0.0f;
+        switch (j) {
+        case 1: case 2: return 0.50f;
+        case 16: return 0.25f;
+        case 5: case 10: return 0.30f;
+        case 7: case 12: return p.a.cutting ? 0.0f : 0.35f;
+        default: return 0.0f;
+        }
+    }
+    if (p.a.role != Role::Enemy) return 0.0f;
+    const EnemyInfo* info = enemy_info(fopAcM_GetName(p.a.ptr));
+    if (info != nullptr && info->spine[0] >= 0) {
+        return j == info->spine[0] || j == info->spine[1] ? 0.35f : 0.0f;
+    }
+    return j == p.m.bend[0] || j == p.m.bend[1] ? 0.30f : 0.0f;
+}
+
 void step_inertia(Pose& p, bool continuing) {
     ModelState& m = p.m;
     ActorState& a = p.a;
@@ -477,6 +550,16 @@ void step_inertia(Pose& p, bool continuing) {
         s.carry = before.carry;
         s.carry.step(active ? clamp_len(before.w - s.w, kick) : V3{}, omega, 0.55f);
         if (!on) s.carry = {};
+    }
+
+    // The torso's own swing, made bigger: strides and sword cuts come from the whole body.
+    for (int j : m.order) {
+        JointState& s = m.cur[j];
+        if (!s.valid) continue;
+        const JointState* before = continuing && j < (int)m.prev.size() && m.prev[j].valid ? &m.prev[j] : nullptr;
+        s.mean = before != nullptr ? toward(before->mean, s.q, 0.07f) : s.q;
+        const f32 k = swing_gain(p, j) * a.swing * std::min(strength(), 1.5f) * a.weight;
+        s.extra = k > 0.0f ? clamp_len(log_rot(mul(conj(s.mean), s.q)) * k, 0.32f) : V3{};
     }
 
     // The hips too: a change of stance shouldn't jerk the whole body up or down.
@@ -517,12 +600,15 @@ void apply_extras(Pose& p) {
             return;
         }
         const V3 lean = tip(a.lean.x);
-        const V3 body = lean * 0.33f + (flinch + twist) * 0.5f;
+        const V3 body = lean * 0.33f + (flinch + twist) * 0.5f + V3{0.0f, a.lead * 0.5f, 0.0f};
+        const V3 trail = tip(a.lag.x);
+        add_turn(p, 7, trail);
+        add_turn(p, 12, trail);
         add_turn(p, 1, body);
         add_turn(p, 2, body);
-        add_turn(p, 4, (lean * 0.45f + flinch * 0.5f) * -1.0f);  // the head stays level
+        add_turn(p, 4, (lean * 0.60f + flinch * 0.4f) * -1.0f);  // the head stays level
         if (life) {
-            const f32 amp = (0.011f + 0.026f * a.effort) * a.idle * g;
+            const f32 amp = (0.026f + 0.050f * a.effort) * a.idle * g;
             add_turn(p, 1, right * (wave * amp * 0.5f));
             add_turn(p, 2, right * (wave * amp));
             add_turn(p, 4, right * (-wave * amp * 1.1f));
@@ -561,7 +647,7 @@ void apply_extras(Pose& p) {
     if (count == 0) return;
     V3 each = (tip(a.lean.x) * 0.6f + (flinch + twist) * 0.8f) * (1.0f / count);
     if (life && info != nullptr && info->breathes) {
-        each += right * (wave * (0.014f + 0.022f * a.effort) * a.idle * g / count);
+        each += right * (wave * (0.034f + 0.040f * a.effort) * a.idle * g / count);
     }
     for (int j : spine) add_turn(p, j, each);
     if (life && info != nullptr && info->looks) {
@@ -579,8 +665,9 @@ void build_pose(Pose& p, const M34& base) {
         V3 r = p.turn[j];
         const JointState& s = m.cur[j];
         Quat q;
-        if (s.valid && dot(s.carry.off, s.carry.off) > 1e-10f && rotation_of(at, q)) {
-            r += rotate(q, s.carry.off);
+        const V3 own = s.carry.off + s.extra;
+        if (s.valid && dot(own, own) > 1e-10f && rotation_of(at, q)) {
+            r += rotate(q, own);
         }
         if (dot(r, r) > 1e-10f) {
             m.delta[j] = mul(rot_about(r, origin(at)), up);
@@ -690,7 +777,7 @@ void place_feet(Pose& p) {
                 f.lock = ankle + f.offset;
             }
             V3 want{f.lock.x - ankle.x, 0.0f, f.lock.z - ankle.z};
-            if (len(want) > 13.0f * k) {
+            if (len(want) > 17.0f * k) {
                 f.locked = false;
                 f.offset = f.offset * 0.65f;
             } else {
@@ -721,8 +808,9 @@ void place_feet(Pose& p) {
     // The hips come down so the lower foot can reach.
     a.pelvis = ease(a.pelvis, lowest * 0.9f, 0.35f);
     const f32 w = a.feetWeight;
-    if (a.pelvis * w < -0.05f) {
-        const M34 down = rot_about({}, {}, {0.0f, a.pelvis * w, 0.0f});
+    const f32 sink = (a.pelvis - std::max(a.squash.x.x, 0.0f) * std::min(size[0], size[1])) * w;
+    if (sink < -0.05f) {
+        const M34 down = rot_about({}, {}, {0.0f, sink, 0.0f});
         for (size_t j = 0; j < m.vis.size(); j++) {
             m.delta[j] = mul(down, m.delta[j]);
             m.vis[j] = mul(m.delta[j], m.raw[j]);
@@ -858,7 +946,13 @@ void do_skeleton(J3DModel* model, ActorState& a, const void* group) {
     } else {
         const V3 whole = tip(a.lean.x * 0.35f + (a.role == Role::Enemy ? a.flinch.x * 0.25f : V3{}));
         const V3 slip = rotate(Quat{0.0f, std::sin(a.yaw * 0.5f), 0.0f, std::cos(a.yaw * 0.5f)}, m.rootCur.off);
-        base = rot_about(whole, a.pos, slip);
+        V3 shift = slip + a.knock.x;
+        if (a.role == Role::Link && cfg().animIdleLife.getValue() && a.feetWeight > 0.5f) {
+            // Standing: the weight goes slowly from one leg to the other.
+            const V3 side{std::cos(a.yaw), 0.0f, -std::sin(a.yaw)};
+            shift += side * (std::sin(a.sway) * 2.4f * a.idle * a.weight * std::min(strength(), 1.5f));
+        }
+        base = rot_about(whole, a.pos, shift);
     }
     build_pose(p, base);
     m.attach = base;
@@ -877,12 +971,23 @@ void do_skeleton(J3DModel* model, ActorState& a, const void* group) {
         m.attach = identity();
         m.cur.clear();
         m.rootCur = {};
-        a.lean = a.flinch = {};
+        a.lean = a.flinch = a.knock = a.lag = a.squash = {};
         a.feet[0] = a.feet[1] = {};
         a.pelvis = a.twist = a.twistV = a.gazeYaw = a.gazePitch = 0.0f;
     }
     calc_skin(model, m);
     record(m);
+
+    if (a.role == Role::Link) {
+        g_stats.link++;
+        g_stats.lean = std::max(g_stats.lean, len(a.lean.x));
+        if (valid_joint(m, 25)) {
+            g_stats.head = std::max(g_stats.head, len(origin(m.vis[4]) - origin(m.raw[4])));
+            g_stats.foot = std::max(g_stats.foot, len(origin(m.vis[20]) - origin(m.raw[20])));
+        }
+    } else {
+        g_stats.others++;
+    }
 }
 
 void do_attached(J3DModel* model, ActorState& a, const void* group) {
@@ -926,7 +1031,40 @@ void do_attached(J3DModel* model, ActorState& a, const void* group) {
 
 // ---------------------------------------------------------------------------------------
 
-void begin_tick() { g_tick++; }
+namespace {
+Spring g_kick, g_zoom;
+V3 g_kickWas;
+f32 g_zoomWas = 0.0f;
+}  // namespace
+
+bool active() { return g_active; }
+void set_active(bool on) {
+    g_active = on;
+    DuskLog.info("anim layer: {}", on ? "on" : "off");
+}
+bool combat_impact() { return g_active && cfg().animCombat.getValue(); }
+
+void camera_punch(cXyz& eye, cXyz& center, f32& fovy, f32 step) {
+    if (!combat_impact()) return;
+    const V3 k = g_kickWas + (g_kick.x - g_kickWas) * step;
+    eye.set(eye.x + k.x, eye.y + k.y, eye.z + k.z);
+    center.set(center.x + k.x * 0.6f, center.y + k.y * 0.6f, center.z + k.z * 0.6f);
+    fovy -= g_zoomWas + (g_zoom.x.x - g_zoomWas) * step;
+}
+
+void begin_tick() {
+    g_tick++;
+    g_kickWas = g_kick.x;
+    g_zoomWas = g_zoom.x.x;
+    g_kick.step({}, 0.45f, 0.62f);
+    g_zoom.step({}, 0.16f, 0.66f);
+    if (g_tick % 300 == 0) {
+        DuskLog.info("anim layer: active={} strength={} link={} others={} hits={} head={:.1f} foot={:.1f} lean={:.2f}",
+                     g_active, cfg().animStrength.getValue(), g_stats.link, g_stats.others, g_stats.hits,
+                     g_stats.head, g_stats.foot, g_stats.lean);
+        g_stats = {};
+    }
+}
 
 void end_tick() {
     if (!any_enabled()) {
@@ -1053,7 +1191,7 @@ void on_transition(f32 frames) {
 }
 
 void on_hit(fopAc_ac_c* actor, const cXyz& from, f32 power) {
-    if (actor == nullptr || !any_enabled() || !cfg().animHitReact.getValue()) return;
+    if (actor == nullptr || !any_enabled()) return;
     ActorState& a = actor_state(actor);
     if (a.role != Role::Enemy && a.role != Role::Link) return;
     if (a.role == Role::Link && static_cast<daAlink_c*>(actor)->checkRide()) return;
@@ -1064,10 +1202,23 @@ void on_hit(fopAc_ac_c* actor, const cXyz& from, f32 power) {
     // Big bodies give less.
     ModelState* m = skeleton_of(a);
     const f32 size = m != nullptr && m->height > 260.0f ? 260.0f / m->height : 1.0f;
-    const f32 v = (a.role == Role::Link ? 0.06f : 0.10f + 0.07f * std::clamp(power, 0.0f, 1.0f)) * size *
-                  strength() * a.weight;
-    a.flinch.v = clamp_len(a.flinch.v + away * (v / l), 0.22f * std::max(1.0f, strength()));
-    a.twistV = std::clamp(a.twistV + rnd() * v * 0.7f, -0.12f, 0.12f);
+    away = away * (1.0f / l);
+    g_stats.hits++;
+    if (combat_impact()) {
+        const ActorState* link = link_state();
+        if (a.role == Role::Link || (link != nullptr && len(link->pos - v3(actor->current.pos)) < 500.0f)) {
+            const f32 hit = (0.55f + 0.45f * std::clamp(power, 0.0f, 1.0f)) * std::min(strength(), 1.5f);
+            g_kick.v = clamp_len(g_kick.v + (away * 6.0f + V3{0.0f, -4.0f, 0.0f}) * hit, 12.0f);
+            g_zoom.v.x = std::min(g_zoom.v.x + 1.3f * hit, 2.2f);
+        }
+    }
+    if (!cfg().animHitReact.getValue()) return;
+    const f32 v = (a.role == Role::Link ? 0.15f : 0.20f + 0.10f * std::clamp(power, 0.0f, 1.0f)) * size *
+                  std::min(strength(), 1.6f) * a.weight;
+    a.flinch.v = clamp_len(a.flinch.v + away * v, 0.36f);
+    a.twistV = std::clamp(a.twistV + rnd() * v * 0.8f, -0.20f, 0.20f);
+    a.knock.v = clamp_len(a.knock.v + away * (v * 26.0f), 8.0f);
+    a.squash.v.x = std::min(a.squash.v.x + v * 16.0f, 5.0f);
 }
 
 void apply_horse_lean(cXyz* points, int count) {

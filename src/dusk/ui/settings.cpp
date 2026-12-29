@@ -866,9 +866,16 @@ SettingsWindow::SettingsWindow(bool prelaunch) : mPrelaunch(prelaunch) {
                 .helpText = "Feet stay where they land instead of sliding and follow slopes and steps. "
                             "For Link and some enemies that walk on two legs."
             });
+        config_bool_select(leftPane, rightPane, getSettings().game.animCombat,
+            {
+                .key = "Combat Impact",
+                .helpText = "A bigger flash and a short kick of the camera when a blow lands or your "
+                            "shield stops one."
+            });
         config_int_select(leftPane, rightPane, getSettings().game.animStrength,
             "Animation Effects Strength",
-            "How strong the lean, hit reactions, inertia and breathing are.", 25, 200, 25, {}, {}, "%");
+            "How strong the lean, hit reactions, inertia and breathing are. Press F7 while playing "
+            "to turn all the animation effects off and on and compare.", 25, 200, 25, {}, {}, "%");
 
         leftPane.add_section("Rendering");
         graphics_tuner_control(*this, leftPane, rightPane,
