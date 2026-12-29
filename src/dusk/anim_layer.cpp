@@ -707,11 +707,11 @@ void place_feet(Pose& p) {
         V3 n;
         const V3 probe{ankle.x + f.offset.x, a.pos.y, ankle.z + f.offset.z};
         if (!gameFits && allowed && ground_at(probe, 35.0f * k, 26.0f * k, y, n)) {
-            const f32 near = std::clamp(1.0f - above / (22.0f * k), 0.0f, 1.0f);
-            drop = (y - a.pos.y) * near;
+            const f32 closeness = std::clamp(1.0f - above / (22.0f * k), 0.0f, 1.0f);
+            drop = (y - a.pos.y) * closeness;
             // On the way up a slope the game already lifts Link's feet itself.
             if (a.role == Role::Link) drop = std::min(drop, 0.0f);
-            tilt = clamp_len(rot_between({0.0f, 1.0f, 0.0f}, n), 0.38f) * near;
+            tilt = clamp_len(rot_between({0.0f, 1.0f, 0.0f}, n), 0.38f) * closeness;
         }
         f.drop = ease(f.drop, drop, 0.42f);
         f.tilt = f.tilt + (tilt - f.tilt) * 0.42f;
